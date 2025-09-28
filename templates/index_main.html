@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RoadSafe AI - Traffic Accident Risk Prediction</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+        
+        /* AI Model Status Indicator */
+        .ai-status {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+            color: white;
+            padding: 12px 20px;
+            border-radius: 25px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+            z-index: 1000;
+            font-weight: 600;
+            animation: pulse 2s infinite;
+        }
+        
+        /* Data Source Indicator */
+        .data-status {
+            position: fixed;
+            top: 70px;
+            right: 20px;
+            background: linear-gradient(135deg, #3b82f6 0%, #1e40af 100%);
+            color: white;
+            padding: 10px 18px;
+            border-radius: 20px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+            z-index: 1000;
+            font-size: 14px;
+            font-weight: 500;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+        
+        .hero-section {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 3rem 2rem;
+            margin: 2rem 0;
+            text-align: center;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+        }
+        
+        .card-modern {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border: none;
+            border-radius: 16px;
+            box-shadow: 0 8px 25px rgba(0,0,0,0.1);
+            margin-bottom: 2rem;
+        }
+        
+        .predict-btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border: none;
+            border-radius: 12px;
+            padding: 1rem 2rem;
+            color: white;
+            font-weight: 600;
+            font-size: 1.1rem;
+            width: 100%;
+            transition: all 0.3s ease;
+        }
+        
+        .predict-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(102,126,234,0.3);
+        }
+        
+        #map {
+            height: 400px;
+            border-radius: 16px;
+            box-shadow: 0 8px 25px rgba(0,0,0,0.1);
+        }
+        
+        .result-section {
+            background: white;
+            border-radius: 16px;
+            padding: 2rem;
+            margin-top: 2rem;
+            box-shadow: 0 8px 25px rgba(0,0,0,0.1);
+            display: none;
+        }
+        
+        .risk-indicator {
+            text-align: center;
+            padding: 2rem;
+            border-radius: 12px;
+            margin-bottom: 2rem;
+            font-size: 1.5rem;
+            font-weight: 700;
+        }
+        
+        .risk-low { background: linear-gradient(135deg, #10b981, #34d399); color: white; }
+        .risk-medium { background: linear-gradient(135deg, #f59e0b, #fbbf24); color: white; }
+        .risk-high { background: linear-gradient(135deg, #dc2626, #ef4444); color: white; }
+        
+        .risk-details {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1rem;
+        }
+        
+        .risk-detail-item {
+            background: #f8fafc;
+            border-radius: 12px;
+            padding: 1.5rem;
+            text-align: center;
+        }
+        
+        .risk-detail-item .value {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: #1e40af;
+            margin-top: 0.5rem;
+        }
+        
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 2rem;
+        }
+        
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 4px solid #e5e7eb;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 1rem;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+
+<body>
+    <!-- Status Indicators -->
+    <div class="ai-status" id="aiStatus">
+        🧠 AI Model: Loading...
+    </div>
+    
+    <div class="data-status" id="dataStatus">
+        📊 Data: Checking...
+    </div>
+
+    <div class="container">
+        <!-- Hero Section -->
+        <div class="hero-section">
+            <h1 class="display-4 fw-bold text-primary mb-3">
+                <i class="fas fa-shield-alt"></i> RoadSafe AI
+            </h1>
+            <p class="lead text-muted mb-4">
+                Advanced Traffic Accident Risk Prediction using Deep Learning
+            </p>
+            
+            <!-- Navigation -->
+            <div class="d-flex flex-wrap justify-content-center gap-3">
+                <a href="/heatmap" class="btn btn-outline-primary">
+                    <i class="fas fa-fire"></i> Risk Heatmap
+                </a>
+                <a href="/historical-dashboard" class="btn btn-outline-success">
+                    <i class="fas fa-chart-line"></i> Analytics
+                </a>
+                <a href="/government" class="btn btn-outline-warning">
+                    <i class="fas fa-shield-alt"></i> Government Portal
+                </a>
+            </div>
+        </div>
+
+        <div class="row">
+            <!-- Controls -->
+            <div class="col-lg-6">
+                <div class="card-modern">
+                    <div class="card-body p-4">
+                        <h3 class="card-title mb-4">
+                            <i class="fas fa-map-marker-alt"></i> Location & Parameters
+                        </h3>
+                        
+                        <!-- City Search -->
+                        <div class="mb-4">
+                            <label class="form-label fw-semibold">Search City</label>
+                            <div class="input-group">
+                                <input type="text" class="form-control" id="cityName" placeholder="Enter city name">
+                                <button class="btn btn-outline-primary" onclick="searchCity()">
+                                    <i class="fas fa-search"></i>
+                                </button>
+                            </div>
+                        </div>
+                        
+                        <!-- Coordinates -->
+                        <div class="row mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label">Latitude</label>
+                                <input type="number" class="form-control" id="latitude" value="51.5074" step="0.0001">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Longitude</label>
+                                <input type="number" class="form-control" id="longitude" value="-0.1278" step="0.0001">
+                            </div>
+                        </div>
+                        
+                        <!-- Time Parameters -->
+                        <div class="row mb-3">
+                            <div class="col-md-4">
+                                <label class="form-label">Hour</label>
+                                <select class="form-select" id="hour"></select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">Day</label>
+                                <select class="form-select" id="dayOfWeek"></select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">Month</label>
+                                <select class="form-select" id="month"></select>
+                            </div>
+                        </div>
+                        
+                        <!-- Conditions -->
+                        <div class="row mb-4">
+                            <div class="col-md-6">
+                                <label class="form-label">Weather</label>
+                                <select class="form-select" id="weather">
+                                    <option value="1">Clear</option>
+                                    <option value="2">Rain</option>
+                                    <option value="3">Snow</option>
+                                    <option value="7">Fog</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Speed Limit</label>
+                                <select class="form-select" id="speedLimit">
+                                    <option value="30">30 mph</option>
+                                    <option value="40">40 mph</option>
+                                    <option value="50">50 mph</option>
+                                    <option value="70">70 mph</option>
+                                </select>
+                            </div>
+                        </div>
+                        
+                        <button class="predict-btn" onclick="predictRisk()">
+                            <i class="fas fa-brain"></i> Predict Risk with AI
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Map & Results -->
+            <div class="col-lg-6">
+                <div id="map"></div>
+                
+                <!-- Loading -->
+                <div class="loading" id="loading">
+                    <div class="spinner"></div>
+                    <p>AI analyzing risk factors...</p>
+                </div>
+                
+                <!-- Results -->
+                <div class="result-section" id="results">
+                    <div class="risk-indicator" id="riskIndicator">
+                        Click map or predict to see results
+                    </div>
+                    
+                    <div class="risk-details">
+                        <div class="risk-detail-item">
+                            <h6 class="mb-0">Risk Level</h6>
+                            <div class="value" id="riskLevel">-</div>
+                        </div>
+                        <div class="risk-detail-item">
+                            <h6 class="mb-0">Risk Score</h6>
+                            <div class="value" id="riskScore">-</div>
+                        </div>
+                        <div class="risk-detail-item">
+                            <h6 class="mb-0">Confidence</h6>
+                            <div class="value" id="confidence">-</div>
+                        </div>
+                    </div>
+                    
+                    <div class="text-center mt-3">
+                        <small class="text-muted" id="predictionInfo">
+                            Prediction source will be shown here
+                        </small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        let map, marker;
+        
+        document.addEventListener('DOMContentLoaded', function() {
+            initializeSelects();
+            initializeMap();
+            checkModelStatus();
+        });
+        
+        function initializeSelects() {
+            // Hours
+            const hourSelect = document.getElementById('hour');
+            for (let i = 0; i < 24; i++) {
+                const option = document.createElement('option');
+                option.value = i;
+                option.textContent = i.toString().padStart(2, '0') + ':00';
+                hourSelect.appendChild(option);
+            }
+            
+            // Days
+            const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+            const daySelect = document.getElementById('dayOfWeek');
+            days.forEach((day, index) => {
+                const option = document.createElement('option');
+                option.value = index + 1;
+                option.textContent = day;
+                daySelect.appendChild(option);
+            });
+            
+            // Months
+            const months = ['January', 'February', 'March', 'April', 'May', 'June', 
+                           'July', 'August', 'September', 'October', 'November', 'December'];
+            const monthSelect = document.getElementById('month');
+            months.forEach((month, index) => {
+                const option = document.createElement('option');
+                option.value = index + 1;
+                option.textContent = month;
+                monthSelect.appendChild(option);
+            });
+            
+            // Set current time
+            const now = new Date();
+            document.getElementById('hour').value = now.getHours();
+            document.getElementById('dayOfWeek').value = now.getDay() || 7;
+            document.getElementById('month').value = now.getMonth() + 1;
+        }
+        
+        function initializeMap() {
+            map = L.map('map').setView([51.5074, -0.1278], 10);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap contributors'
+            }).addTo(map);
+            
+            map.on('click', function(e) {
+                const {lat, lng} = e.latlng;
+                document.getElementById('latitude').value = lat.toFixed(6);
+                document.getElementById('longitude').value = lng.toFixed(6);
+                
+                if (marker) map.removeLayer(marker);
+                marker = L.marker([lat, lng]).addTo(map);
+                
+                predictRisk();
+            });
+        }
+        
+        async function checkModelStatus() {
+            try {
+                const response = await fetch('/status');
+                const status = await response.json();
+                
+                const aiStatus = document.getElementById('aiStatus');
+                const dataStatus = document.getElementById('dataStatus');
+                
+                if (status.model_loaded) {
+                    aiStatus.innerHTML = '🧠 AI Model: ACTIVE';
+                    aiStatus.style.background = 'linear-gradient(135deg, #10b981 0%, #059669 100%)';
+                    dataStatus.innerHTML = '📊 Real AI Predictions';
+                } else {
+                    aiStatus.innerHTML = '🎯 Fallback Mode';
+                    aiStatus.style.background = 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)';
+                    dataStatus.innerHTML = '📊 Simulated Predictions';
+                }
+            } catch (error) {
+                console.error('Status check failed:', error);
+            }
+        }
+        
+        async function searchCity() {
+            const cityName = document.getElementById('cityName').value.trim();
+            if (!cityName) return;
+            
+            try {
+                const response = await fetch('/geocode_city', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({city: cityName})
+                });
+                
+                const data = await response.json();
+                if (data.latitude && data.longitude) {
+                    document.getElementById('latitude').value = data.latitude.toFixed(6);
+                    document.getElementById('longitude').value = data.longitude.toFixed(6);
+                    
+                    map.setView([data.latitude, data.longitude], 13);
+                    if (marker) map.removeLayer(marker);
+                    marker = L.marker([data.latitude, data.longitude]).addTo(map);
+                    
+                    predictRisk();
+                } else {
+                    alert('City not found. Please try another name.');
+                }
+            } catch (error) {
+                alert('Error searching for city: ' + error.message);
+            }
+        }
+        
+        async function predictRisk() {
+            const loading = document.getElementById('loading');
+            const results = document.getElementById('results');
+            
+            loading.style.display = 'block';
+            results.style.display = 'none';
+            
+            const payload = {
+                latitude: parseFloat(document.getElementById('latitude').value),
+                longitude: parseFloat(document.getElementById('longitude').value),
+                hour: parseInt(document.getElementById('hour').value),
+                day_of_week: parseInt(document.getElementById('dayOfWeek').value),
+                month: parseInt(document.getElementById('month').value),
+                weather_conditions: parseInt(document.getElementById('weather').value),
+                speed_limit: parseInt(document.getElementById('speedLimit').value)
+            };
+            
+            try {
+                const response = await fetch('/predict_risk', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(payload)
+                });
+                
+                const result = await response.json();
+                displayResults(result);
+                updateStatusIndicators(result);
+                
+            } catch (error) {
+                alert('Prediction failed: ' + error.message);
+            } finally {
+                loading.style.display = 'none';
+            }
+        }
+        
+        function displayResults(result) {
+            const results = document.getElementById('results');
+            const riskIndicator = document.getElementById('riskIndicator');
+            const riskLevel = document.getElementById('riskLevel');
+            const riskScore = document.getElementById('riskScore');
+            const confidence = document.getElementById('confidence');
+            const predictionInfo = document.getElementById('predictionInfo');
+            
+            // Update values
+            riskLevel.textContent = result.risk_level || 'Medium';
+            riskScore.textContent = (result.risk_value || 2.0).toFixed(2);
+            confidence.textContent = Math.round(result.confidence || 80) + '%';
+            
+            // Update indicator
+            const level = (result.risk_level || 'Medium').toLowerCase();
+            riskIndicator.className = 'risk-indicator risk-' + level;
+            
+            if (level === 'low') {
+                riskIndicator.innerHTML = '<i class="fas fa-check-circle"></i><br>LOW RISK';
+            } else if (level === 'medium') {
+                riskIndicator.innerHTML = '<i class="fas fa-exclamation-triangle"></i><br>MEDIUM RISK';
+            } else {
+                riskIndicator.innerHTML = '<i class="fas fa-exclamation-circle"></i><br>HIGH RISK';
+            }
+            
+            // Update prediction info
+            if (result.used_model) {
+                predictionInfo.innerHTML = '🧠 Prediction from trained AI neural network';
+            } else {
+                predictionInfo.innerHTML = '🎯 Prediction from rule-based analysis';
+            }
+            
+            results.style.display = 'block';
+        }
+        
+        function updateStatusIndicators(result) {
+            const aiStatus = document.getElementById('aiStatus');
+            const dataStatus = document.getElementById('dataStatus');
+            
+            if (result.used_model) {
+                aiStatus.innerHTML = '🧠 AI Model: ACTIVE';
+                aiStatus.style.background = 'linear-gradient(135deg, #10b981 0%, #059669 100%)';
+                dataStatus.innerHTML = '📊 Real AI Predictions';
+                dataStatus.style.background = 'linear-gradient(135deg, #3b82f6 0%, #1e40af 100%)';
+            } else {
+                aiStatus.innerHTML = '🎯 Fallback Mode';
+                aiStatus.style.background = 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)';
+                dataStatus.innerHTML = '📊 Simulated Data';
+                dataStatus.style.background = 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)';
+            }
+        }
+    </script>
+</body>
+</html>

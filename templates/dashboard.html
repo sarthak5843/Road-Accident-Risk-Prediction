@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Road Accident Risk Prediction - Dashboard</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --primary-blue: #00d4ff;
+            --secondary-teal: #00ffa3;
+            --accent-orange: #ff6b35;
+            --dark-bg: #0a0a0f;
+            --glass-bg: rgba(255, 255, 255, 0.05);
+            --glass-border: rgba(255, 255, 255, 0.1);
+            --text-primary: #ffffff;
+            --text-secondary: #b0b0b0;
+            --success: #00ff88;
+            --warning: #ffaa00;
+            --danger: #ff4444;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #0a0a0f 0%, #1a1a2e 50%, #16213e 100%);
+            color: var(--text-primary);
+            overflow: hidden;
+            height: 100vh;
+            position: relative;
+        }
+
+        /* Animated Background */
+        .background::before {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: 
+                radial-gradient(circle at 20% 50%, rgba(0, 212, 255, 0.1) 0%, transparent 50%),
+                radial-gradient(circle at 80% 20%, rgba(0, 255, 163, 0.1) 0%, transparent 50%);
+            animation: backgroundPulse 8s ease-in-out infinite;
+            z-index: -1;
+        }
+
+        @keyframes backgroundPulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+
+        /* Dashboard Layout */
+        .dashboard {
+            display: grid;
+            grid-template-areas: 
+                "sidebar header header"
+                "sidebar main main";
+            grid-template-columns: 280px 1fr;
+            grid-template-rows: 70px 1fr;
+            height: 100vh;
+            gap: 20px;
+            padding: 20px;
+        }
+
+        /* Sidebar */
+        .sidebar {
+            grid-area: sidebar;
+            background: var(--glass-bg);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--glass-border);
+            border-radius: 20px;
+            padding: 30px 0;
+        }
+
+        .logo {
+            text-align: center;
+            margin-bottom: 40px;
+            padding: 0 20px;
+        }
+
+        .logo h1 {
+            font-size: 1.5rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, var(--primary-blue), var(--secondary-teal));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .nav-item {
+            display: flex;
+            align-items: center;
+            padding: 15px 20px;
+            margin: 0 20px 8px;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            color: var(--text-secondary);
+        }
+
+        .nav-item:hover, .nav-item.active {
+            background: rgba(0, 212, 255, 0.1);
+            color: var(--primary-blue);
+            transform: translateX(5px);
+        }
+
+        .nav-item i {
+            width: 20px;
+            margin-right: 15px;
+        }
+
+        /* Header */
+        .header {
+            grid-area: header;
+            background: var(--glass-bg);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--glass-border);
+            border-radius: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 30px;
+        }
+
+        .profile-avatar {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, var(--primary-blue), var(--secondary-teal));
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 600;
+        }
+
+        /* Main Content */
+        .main-content {
+            grid-area: main;
+            display: grid;
+            grid-template-areas:
+                "input-panel risk-panel"
+                "factors-panel insights-panel";
+            grid-template-columns: 1fr 1fr;
+            grid-template-rows: 1fr 1fr;
+            gap: 20px;
+        }
+
+        .glass-panel {
+            background: var(--glass-bg);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--glass-border);
+            border-radius: 20px;
+            padding: 30px;
+            transition: all 0.3s ease;
+        }
+
+        .glass-panel:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 20px 40px rgba(0, 212, 255, 0.1);
+        }
+
+        .panel-title {
+            font-size: 1.2rem;
+            font-weight: 600;
+            margin-bottom: 25px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .panel-title i {
+            color: var(--primary-blue);
+        }
+
+        /* Input Panel */
+        .input-panel {
+            grid-area: input-panel;
+        }
+
+        .form-input, .form-select {
+            width: 100%;
+            padding: 12px 16px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--glass-border);
+            border-radius: 10px;
+            color: var(--text-primary);
+            margin-bottom: 15px;
+        }
+
+        .predict-btn {
+            width: 100%;
+            padding: 15px;
+            background: linear-gradient(135deg, var(--primary-blue), var(--secondary-teal));
+            border: none;
+            border-radius: 12px;
+            color: white;
+            font-weight: 600;
+            cursor: pointer;
+            margin-top: 20px;
+        }
+
+        /* Risk Panel */
+        .risk-panel {
+            grid-area: risk-panel;
+            text-align: center;
+        }
+
+        .risk-indicator {
+            width: 150px;
+            height: 150px;
+            border-radius: 50%;
+            margin: 0 auto 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2rem;
+        }
+
+        .risk-low {
+            background: linear-gradient(135deg, var(--success), #00cc66);
+        }
+
+        .risk-medium {
+            background: linear-gradient(135deg, var(--warning), #ff8800);
+        }
+
+        .risk-high {
+            background: linear-gradient(135deg, var(--danger), #cc0000);
+        }
+
+        /* Factors Panel */
+        .factors-panel {
+            grid-area: factors-panel;
+        }
+
+        .factors-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+
+        .factor-item {
+            background: rgba(255, 255, 255, 0.03);
+            padding: 20px;
+            border-radius: 12px;
+            text-align: center;
+        }
+
+        .factor-icon {
+            font-size: 2rem;
+            margin-bottom: 10px;
+            color: var(--primary-blue);
+        }
+
+        /* Insights Panel */
+        .insights-panel {
+            grid-area: insights-panel;
+        }
+
+        .insight-item {
+            background: rgba(255, 255, 255, 0.03);
+            padding: 15px;
+            border-radius: 12px;
+            margin-bottom: 15px;
+            border-left: 4px solid var(--primary-blue);
+        }
+
+        #map {
+            height: 200px;
+            border-radius: 10px;
+            margin-top: 20px;
+        }
+
+        .status-badge {
+            padding: 8px 12px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            margin-right: 10px;
+        }
+
+        .status-live {
+            background: rgba(0, 255, 136, 0.2);
+            color: var(--success);
+        }
+
+        .status-model {
+            background: rgba(0, 212, 255, 0.2);
+            color: var(--primary-blue);
+        }
+    </style>
+</head>
+
+<body>
+    <div class="background"></div>
+
+    <div class="dashboard">
+        <!-- Sidebar -->
+        <div class="sidebar">
+            <div class="logo">
+                <h1><i class="fas fa-shield-alt"></i> RoadSafe AI</h1>
+            </div>
+            
+            <nav>
+                <div class="nav-item active">
+                    <i class="fas fa-home"></i>
+                    <span>Dashboard</span>
+                </div>
+                <div class="nav-item">
+                    <i class="fas fa-brain"></i>
+                    <span>Prediction</span>
+                </div>
+                <div class="nav-item">
+                    <i class="fas fa-chart-line"></i>
+                    <span>Key Factors</span>
+                </div>
+                <div class="nav-item">
+                    <i class="fas fa-file-alt"></i>
+                    <span>Reports</span>
+                </div>
+                <div class="nav-item">
+                    <i class="fas fa-cog"></i>
+                    <span>Settings</span>
+                </div>
+            </nav>
+        </div>
+
+        <!-- Header -->
+        <div class="header">
+            <div>Road Accident Risk Prediction Dashboard</div>
+            <div style="display: flex; align-items: center; gap: 15px;">
+                <div id="weather-status" class="status-badge status-live" style="display: none;">
+                    <i class="fas fa-cloud-sun"></i> Live Data
+                </div>
+                <div id="prediction-status" class="status-badge status-model" style="display: none;">
+                    <i class="fas fa-brain"></i> AI Active
+                </div>
+                <div class="profile-avatar">AI</div>
+            </div>
+        </div>
+
+        <!-- Main Content -->
+        <div class="main-content">
+            <!-- Input Panel -->
+            <div class="glass-panel input-panel">
+                <h3 class="panel-title">
+                    <i class="fas fa-map-marker-alt"></i>
+                    Location & Conditions
+                </h3>
+
+                <input type="text" class="form-input" id="city_name" placeholder="Search city">
+                <input type="number" class="form-input" id="latitude" placeholder="Latitude" value="51.5074">
+                <input type="number" class="form-input" id="longitude" placeholder="Longitude" value="-0.1278">
+                
+                <select class="form-select" id="hour"></select>
+                <select class="form-select" id="weather_conditions">
+                    <option value="1">Fine</option>
+                    <option value="2">Raining</option>
+                    <option value="3">Snowing</option>
+                    <option value="7">Fog</option>
+                </select>
+                <select class="form-select" id="road_surface">
+                    <option value="0">Dry</option>
+                    <option value="1">Wet</option>
+                    <option value="3">Frost/Ice</option>
+                </select>
+
+                <button class="predict-btn" onclick="predictRisk()">
+                    <i class="fas fa-brain"></i> Predict Risk
+                </button>
+
+                <div id="map"></div>
+            </div>
+
+            <!-- Risk Panel -->
+            <div class="glass-panel risk-panel">
+                <h3 class="panel-title">
+                    <i class="fas fa-exclamation-triangle"></i>
+                    Risk Assessment
+                </h3>
+
+                <div class="risk-indicator risk-low" id="risk-indicator">
+                    <i class="fas fa-shield-alt"></i>
+                </div>
+                <div style="font-size: 2rem; font-weight: 700;" id="risk-level">LOW RISK</div>
+                <div style="font-size: 1.2rem; margin-top: 10px;" id="risk-score">Score: --</div>
+            </div>
+
+            <!-- Factors Panel -->
+            <div class="glass-panel factors-panel">
+                <h3 class="panel-title">
+                    <i class="fas fa-chart-bar"></i>
+                    Key Risk Factors
+                </h3>
+
+                <div class="factors-grid">
+                    <div class="factor-item">
+                        <div class="factor-icon"><i class="fas fa-cloud-rain"></i></div>
+                        <div>Weather</div>
+                        <div id="weather-factor">Fine</div>
+                    </div>
+                    <div class="factor-item">
+                        <div class="factor-icon"><i class="fas fa-tachometer-alt"></i></div>
+                        <div>Speed</div>
+                        <div id="speed-factor">30 mph</div>
+                    </div>
+                    <div class="factor-item">
+                        <div class="factor-icon"><i class="fas fa-clock"></i></div>
+                        <div>Time</div>
+                        <div id="time-factor">12:00</div>
+                    </div>
+                    <div class="factor-item">
+                        <div class="factor-icon"><i class="fas fa-road"></i></div>
+                        <div>Surface</div>
+                        <div id="surface-factor">Dry</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Insights Panel -->
+            <div class="glass-panel insights-panel">
+                <h3 class="panel-title">
+                    <i class="fas fa-lightbulb"></i>
+                    AI Insights
+                </h3>
+
+                <div class="insight-item">
+                    <i class="fas fa-info-circle" style="color: var(--primary-blue); margin-right: 10px;"></i>
+                    Current conditions show low risk factors.
+                </div>
+                <div class="insight-item">
+                    <i class="fas fa-clock" style="color: var(--primary-blue); margin-right: 10px;"></i>
+                    Peak hours increase risk by 25%.
+                </div>
+                <div class="insight-item">
+                    <i class="fas fa-shield-alt" style="color: var(--primary-blue); margin-right: 10px;"></i>
+                    This location has low historical accident rates.
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        let map, marker;
+        
+        document.addEventListener('DOMContentLoaded', () => {
+            // Fill hour select
+            const hourSelect = document.getElementById('hour');
+            for(let i = 0; i < 24; i++) {
+                const opt = document.createElement('option');
+                opt.value = i;
+                opt.textContent = i + ':00';
+                hourSelect.appendChild(opt);
+            }
+
+            // Init map
+            map = L.map('map').setView([51.5074, -0.1278], 11);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+
+            map.on('click', (e) => {
+                const {lat, lng} = e.latlng;
+                document.getElementById('latitude').value = lat.toFixed(6);
+                document.getElementById('longitude').value = lng.toFixed(6);
+                if (marker) map.removeLayer(marker);
+                marker = L.marker([lat, lng]).addTo(map);
+            });
+        });
+
+        async function predictRisk() {
+            const payload = {
+                latitude: parseFloat(document.getElementById('latitude').value),
+                longitude: parseFloat(document.getElementById('longitude').value),
+                hour: parseInt(document.getElementById('hour').value),
+                weather_conditions: parseInt(document.getElementById('weather_conditions').value),
+                road_surface: parseInt(document.getElementById('road_surface').value),
+                day_of_week: 1,
+                month: 1,
+                light_conditions: 2,
+                speed_limit: 30,
+                road_type: 3,
+                junction_detail: 0
+            };
+            
+            try {
+                const res = await fetch('/predict_risk', { 
+                    method: 'POST', 
+                    headers: {'Content-Type': 'application/json'}, 
+                    body: JSON.stringify(payload) 
+                });
+                const result = await res.json();
+                
+                document.getElementById('risk-level').textContent = result.risk_level || 'Unknown';
+                document.getElementById('risk-score').textContent = 'Score: ' + (result.risk_value || '--');
+                
+                const indicator = document.getElementById('risk-indicator');
+                indicator.className = 'risk-indicator';
+                if (result.risk_level === 'Low') {
+                    indicator.classList.add('risk-low');
+                } else if (result.risk_level === 'Medium') {
+                    indicator.classList.add('risk-medium');
+                } else {
+                    indicator.classList.add('risk-high');
+                }
+                
+                // Show status indicators
+                if (result.prediction_source === 'deep_learning_model') {
+                    document.getElementById('prediction-status').style.display = 'block';
+                }
+                
+            } catch (e) { 
+                alert('Prediction failed: ' + e.message); 
+            }
+        }
+    </script>
+</body>
+</html>
